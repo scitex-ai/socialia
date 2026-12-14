@@ -1,5 +1,9 @@
 # Socialia
 
+<p align="center">
+  <a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a>
+</p>
+
 **Unified social media management — posting, analytics, and insights**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)

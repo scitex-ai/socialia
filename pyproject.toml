@@ -29,15 +29,14 @@ dependencies = [
     "requests>=2.28.0",
     "argcomplete>=3.0.0",
     "click>=8.0",
-    # youtube_batch imports yaml at module level and the youtube CLI
-    # prints YAML config by default (PS-233: unguarded runtime import
-    # must resolve from [project.dependencies]).
+    # PS-233: src/socialia/youtube_batch.py + cli/_youtube_commands.py
+    # `import yaml` at runtime — declare it instead of riding a transitive pin.
     "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
 reddit = ["praw>=7.7.0"]
-mcp = ["fastmcp>=2.0.0", "scitex-dev[mcp]>=0.11.7"]
+mcp = ["fastmcp>=2.0.0", "scitex-dev>=0.11.7"]
 analytics = ["google-analytics-data>=0.18.0"]
 youtube = ["google-api-python-client>=2.100.0", "google-auth-oauthlib>=1.1.0"]
 docs = [
@@ -54,9 +53,10 @@ dev = [
     "mcp>=1.0.0",
     "praw>=7.7.0",
     "pytest",
+    "coverage[toml]>=7.13.0",
     # pytest-cov is required by the CI's `pytest --cov=src/socialia` invocation
     # (see .github/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml).
-    "pytest-cov",
+    "pytest-cov>=7.0.0",
     # pytest-randomly enforces order-independence per the SciTeX migration
     # playbook (general/05_development_09_ecosystem-tq-migration.md).
     "pytest-randomly",
@@ -64,7 +64,10 @@ dev = [
     "scitex-dev>=0.11.7",
     "socialia[docs]",
 ]
-all = ["socialia[docs]", "socialia[mcp]", "praw>=7.7.0", "mcp>=1.0.0", "google-analytics-data>=0.18.0", "google-api-python-client>=2.100.0", "google-auth-oauthlib>=1.1.0"]
+# PS-221 closure-by-inclusion: every public extra must be a SUBSET of `all`
+# (added the two `mcp`-extra requirements directly; a self-referential
+# `socialia[mcp]` inside its own extras is legal but harder to read).
+all = ["socialia[docs]", "praw>=7.7.0", "mcp>=1.0.0", "fastmcp>=2.0.0", "scitex-dev>=0.11.7", "google-analytics-data>=0.18.0", "google-api-python-client>=2.100.0", "google-auth-oauthlib>=1.1.0"]
 
 [project.scripts]
 socialia = "socialia.cli:main"
@@ -86,21 +89,12 @@ where = ["src"]
 [tool.setuptools.package-data]
 socialia = ["_skills/**/*.md"]
 
-[tool.scitex_dev.audit]
-# contributor-assistant/github-action reads its PAT from the env var
-# PERSONAL_ACCESS_TOKEN; the repo secret of the same name is the CLA-gate
-# token. It is the per-action CLA convention (sibling of the central-list
-# CLA_PERSONAL_ACCESS_TOKEN exception), so it is exempt from the SOCIALIA_
-# per-package prefix (PS-168).
-ps168_secret_exceptions = [
-    "PERSONAL_ACCESS_TOKEN",
-]
-
 [tool.ruff]
 line-length = 88
 target-version = "py311"
 
 [tool.coverage.run]
 parallel = true
+patch = ["subprocess"]
 source = ["socialia"]
 concurrency = ["multiprocessing", "thread"]

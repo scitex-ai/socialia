@@ -7,14 +7,14 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional, TYPE_CHECKING
+from typing import Literal, Optional
 
-if TYPE_CHECKING:  # pragma: no cover - import-time typing only
-    from fastmcp import FastMCP
-
+# PS-233: fastmcp lives in the optional [mcp] extra — guard the import so
+# lean installs keep working. Annotation-only use below (this module has
+# `from __future__ import annotations`), so None is safe.
 try:
     from fastmcp import FastMCP
-except ImportError:  # optional [mcp] extra; imported only under HAS_MCP
+except ImportError:  # lean install without socialia[mcp]
     FastMCP = None  # type: ignore[assignment]
 
 from ..handlers import social_delete as _social_delete

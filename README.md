@@ -1,5 +1,9 @@
 # Socialia
 
+<p align="center">
+  <a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a>
+</p>
+
 **Unified social media management — posting, analytics, and insights**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
@@ -47,10 +51,8 @@ socialia post linkedin --file drafts/announce.md
 
 # Schedule + analytics
 socialia schedule list
-socialia analytics show-pageviews --days 7
+socialia analytics show-pageviews --start 7daysAgo --end today
 ```
-
-![socialia CLI demo](docs/cli-demo.svg)
 
 ## Architecture
 
@@ -291,15 +293,26 @@ socialia mcp doctor
 
 # List available MCP tools
 socialia mcp list-tools
+socialia mcp list-tools --module analytics --json
 
-# Show Claude Desktop configuration
-socialia mcp installation
+# Show configuration for clients that accept an mcpServers object
+socialia mcp show-installation --json
 
 # Start the MCP server
 socialia mcp start
 ```
 
-Add to Claude Code settings:
+`--json` emits only the configuration object, with credential placeholders.
+This source fix requires the next release after 0.5.15. Without `--json`, the
+existing human-readable setup instructions remain available.
+
+The analytics catalog filter also requires the source fixes after 0.5.15.
+It selects printed tool metadata; it does not disable other server tools.
+In the current source JSON, `total` counts the displayed tools and each
+module's `count` describes its displayed group. The unfiltered catalog still
+contains the same eight registered tools.
+
+For clients that accept an `mcpServers` object:
 
 ```json
 {
@@ -430,3 +443,20 @@ def share_results(twitter=stx.INJECTED):
   <br>
   AGPL-3.0
 </p>
+
+## Release maintenance
+
+The release workflow accepts an existing stable tag in `vX.Y.Z` form, either
+from a tag push or the manual version input. Branch names, commit IDs,
+prereleases, and multiline values are rejected before writing workflow outputs.
+All four release jobs check out the selected tag explicitly; the publication
+helper therefore comes from that tag rather than the default branch.
+
+Run `pytest tests/integration/test_release_tag_admission.py` to check the
+resolver with local Bash processes. These tests do not publish packages or
+qualify the release runtime, dependency profile, or built artifacts.
+
+The legacy SIF test helper installs the complete `.[all,dev]` profile once and
+stops if that install fails. Its local shell-control regression tests check
+command selection and failure propagation only; native SIF/runtime and package
+artifact qualification remain separate release requirements.

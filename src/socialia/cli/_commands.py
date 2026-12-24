@@ -70,14 +70,26 @@ def cmd_post(args, output_json: bool = False) -> int:
         from ..scheduler import schedule_post
 
         kwargs = {}
+        media = {
+            "image": getattr(args, "image", None),
+            "video_path": getattr(args, "video", None),
+            "thumbnail_path": getattr(args, "thumbnail", None),
+        }
         if args.platform == "reddit":
             kwargs["subreddit"] = getattr(args, "subreddit", "test")
             kwargs["title"] = getattr(args, "title", None)
         elif args.platform == "twitter":
             kwargs["reply_to"] = getattr(args, "reply_to", None)
             kwargs["quote_tweet_id"] = getattr(args, "quote", None)
+        elif args.platform == "youtube":
+            tags = getattr(args, "tags", None)
+            kwargs["title"] = getattr(args, "title", None)
+            kwargs["tags"] = tags.split(",") if tags else None
+            kwargs["privacy_status"] = getattr(args, "privacy", "public")
 
-        result = schedule_post(args.platform, text, args.schedule, **kwargs)
+        result = schedule_post(
+            args.platform, text, args.schedule, media=media, **kwargs
+        )
 
         if output_json:
             click.echo(json.dumps(result, indent=2))

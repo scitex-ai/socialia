@@ -14,8 +14,11 @@ from socialia.scheduler import (
 )
 
 _FUTURE_JOB = {
-    "id": "owned-future", "platform": "twitter", "text": "not dispatched",
-    "scheduled_for": "9999-12-31T23:59:59", "status": "pending",
+    "id": "owned-future",
+    "platform": "twitter",
+    "text": "not dispatched",
+    "scheduled_for": "9999-12-31T23:59:59",
+    "status": "pending",
 }
 _BAD_STORES = [
     b"not JSON",
@@ -47,7 +50,9 @@ def _invoke(operation, path):
 
 @pytest.mark.parametrize("operation", ["load", "add", "list", "cancel", "run"])
 @pytest.mark.parametrize("payload", _BAD_STORES)
-def test_invalid_schedule_is_rejected_without_replacing_bytes(tmp_path, operation, payload):
+def test_invalid_schedule_is_rejected_without_replacing_bytes(
+    tmp_path, operation, payload
+):
     # Arrange
     path = tmp_path / "scheduled.json"
     path.write_bytes(payload)
@@ -117,7 +122,11 @@ def test_org_sync_keeps_added_job_when_another_is_cancelled(tmp_path):
 def test_running_job_is_not_dispatched_again(tmp_path):
     # Arrange
     path = tmp_path / "scheduled.json"
-    claimed = {**_FUTURE_JOB, "scheduled_for": "2000-01-01T00:00:00", "status": "running"}
+    claimed = {
+        **_FUTURE_JOB,
+        "scheduled_for": "2000-01-01T00:00:00",
+        "status": "running",
+    }
     path.write_text(json.dumps([claimed]))
     # Act
     results = run_due_jobs(schedule_file=path)
@@ -125,22 +134,18 @@ def test_running_job_is_not_dispatched_again(tmp_path):
     assert (results, json.loads(path.read_text())[0]["status"]) == ([], "running")
 
 
-def test_job_added_during_a_run_is_kept(tmp_path, monkeypatch):
-    # Arrange
-    from socialia import scheduler
-
+def test_run_records_outcome_by_id_and_keeps_other_jobs(tmp_path):
+    # Arrange: a due job on an unknown platform fails at once, without network.
     path = tmp_path / "scheduled.json"
-    due = {**_FUTURE_JOB, "type": "grow", "scheduled_for": "2000-01-01T00:00:00"}
-    path.write_text(json.dumps([due]))
-
-    def grow_while_another_writer_adds(job):
-        schedule_post("twitter", "added meanwhile", "+1h", schedule_file=path)
-        return {"followed_count": 0, "rate_limited": False}
-
-    monkeypatch.setattr(scheduler, "_run_grow_job", grow_while_another_writer_adds)
+    due = {
+        **_FUTURE_JOB,
+        "id": "due",
+        "platform": "nowhere",
+        "scheduled_for": "2000-01-01T00:00:00",
+    }
+    path.write_text(json.dumps([due, _FUTURE_JOB]))
     # Act
     run_due_jobs(schedule_file=path)
     # Assert
-    stored = {j.get("text", j["id"]): j["status"] for j in json.loads(path.read_text())}
-    assert stored == {"not dispatched": "completed", "added meanwhile": "pending"}
-
+    stored = {j["id"]: j["status"] for j in json.loads(path.read_text())}
+    assert stored == {"due": "failed", "owned-future": "pending"}

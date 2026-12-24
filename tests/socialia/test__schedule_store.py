@@ -80,10 +80,14 @@ def test_error_inside_transaction_leaves_file_unchanged(tmp_path):
     path = tmp_path / "scheduled.json"
     path.write_text('[{"id": "kept", "status": "pending"}]')
     before = path.read_bytes()
+    error = None
     # Act
-    with pytest.raises(RuntimeError), schedule_transaction(path) as jobs:
-        jobs.clear()
-        raise RuntimeError("stop")
+    try:
+        with schedule_transaction(path) as jobs:
+            jobs.clear()
+            raise RuntimeError("stop")
+    except RuntimeError as caught:
+        error = caught
     # Assert
-    assert path.read_bytes() == before
+    assert (isinstance(error, RuntimeError), path.read_bytes()) == (True, before)
 

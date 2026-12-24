@@ -7,6 +7,52 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Refuse to load a schedule file that is malformed, holds duplicate object
+  fields or is not a list of jobs, and raise `ValueError` naming the file. It was
+  read as an empty queue, so the next add or run replaced the user's jobs.
+
+- Keep newly added jobs when an org sync also cancels a removed draft; the sync
+  saved its earlier copy of the queue over them.
+
+- Defer public provider imports until attribute access, so plain imports and
+  CLI setup metadata do not construct the MCP registry. Preserve public names,
+  provider identity, discovery and the legacy optional-MCP strategy fallback.
+
+- Preserve the active dependency layer when subprocess tests select source
+  code. Remove requests for the undeclared `scitex-dev[mcp]` extra; MCP dependencies
+  remain explicit in Socialia's extras. Launch the inert install recorder with
+  the active interpreter instead of requiring `python3` on its hermetic PATH.
+
+- Await FastMCP's asynchronous runner from the legacy async entry point.
+  `socialia mcp start` now initializes stdio without nesting event loops; a real
+  initialize/list-tools integration test covers the CLI startup path. Include
+  nested Python tests in source distributions so this regression ships.
+
+- Stop release tests when the complete `[all,dev]` dependency installation
+  fails. Do not retry a reduced profile and report it as full qualification.
+
+- Treat manual release versions as data, reject non-release refs and extra
+  workflow outputs, and require stable `vX.Y.Z` tags. Test, build, publish,
+  and release checkouts now select the tag explicitly, including the
+  publication helper checkout.
+
+- Classify `social_analytics_*` tools as analytics before applying the broader
+  social namespace match. The analytics catalog filter now exposes its four
+  tools; the social filter contains only posting/status tools. Registered tools
+  and the full registry total are unchanged.
+
+- Preserve the selected source when preparing a checked-out `develop` for
+  quality auditing. Detached and feature checkouts still materialize the
+  local audit baseline. Changes to the actual quality workflow now trigger
+  its push gate; the audit policy and commands are unchanged.
+
+- Honor `mcp show-installation --json` and its legacy `installation` alias:
+  emit only the MCP client configuration object with placeholder credentials,
+  while preserving the human-readable instructions without `--json`.
+- Configure subprocess coverage declaratively via coverage.py `patch = ["subprocess"]`; `tests/conftest.py` no longer writes `.pth` files into site-packages nor overwrites caller-owned `COVERAGE_PROCESS_START` / `COVERAGE_FILE`.
+
 ## [0.5.11]
 
 ### Changed

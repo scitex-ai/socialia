@@ -402,6 +402,8 @@ class OrgDraftManager:
         self,
         fluctuation: int = 0,
         fluctuation_bias: str = "none",
+        *,
+        schedule_file=None,
     ) -> dict:
         """Sync org file with scheduler - org file is the source of truth.
 
@@ -413,6 +415,7 @@ class OrgDraftManager:
         Args:
             fluctuation: Max random fluctuation in minutes (0=disabled)
             fluctuation_bias: "early", "late", or "none"
+            schedule_file: Schedule file to sync (default: the user's queue)
 
         Returns:
             dict with sync results (added, cancelled, unchanged)
@@ -423,7 +426,7 @@ class OrgDraftManager:
         org_scheduled = {d.headline: d for d in self.get_scheduled()}
 
         # Get current scheduler jobs for this file (by headline as key)
-        jobs = _load_schedule()
+        jobs = _load_schedule(schedule_file)
         file_jobs = {
             j.get("headline", j.get("id")): j
             for j in jobs
@@ -441,6 +444,11 @@ class OrgDraftManager:
                 job["status"] = "cancelled"
                 cancelled.append(job["id"])
 
+        # Save before adding: schedule_post reloads and rewrites the file, so
+        # saving this list afterwards would drop the jobs it just added.
+        if cancelled:
+            _save_schedule(jobs, schedule_file)
+
         # Add/check org drafts
         for headline, draft in org_scheduled.items():
             if headline in file_jobs:
@@ -457,13 +465,10 @@ class OrgDraftManager:
                     source_file=str(self.filepath),
                     headline=headline,
                     draft_id=draft.draft_id,
+                    schedule_file=schedule_file,
                 )
                 if result.get("success"):
                     added.append(headline)
-
-        # Save cancelled jobs
-        if cancelled:
-            _save_schedule(jobs)
 
         return {
             "success": True,

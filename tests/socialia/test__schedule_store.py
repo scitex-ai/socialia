@@ -39,3 +39,16 @@ def test_distinct_objects_keep_their_independent_key_spaces(text, expected):
     result = _decode_schedule(text, source=source)
     # Assert
     assert result == expected
+
+
+def test_malformed_json_error_identifies_source_file():
+    # Arrange
+    source = Path("owned.json")
+    error = None
+    # Act
+    try:
+        _decode_schedule("not JSON", source=source)
+    except ValueError as caught:
+        error = str(caught)
+    # Assert
+    assert str(error).startswith(f"Schedule file {source} is not valid JSON: ")

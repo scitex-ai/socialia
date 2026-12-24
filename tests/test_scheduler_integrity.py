@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from socialia.org import OrgDraftManager
 from socialia.scheduler import (
     _load_schedule,
     cancel_scheduled,
@@ -82,7 +83,6 @@ def test_valid_job_objects_retain_legacy_and_extension_fields(tmp_path):
     assert (result, path.read_bytes()) == (jobs, payload)
 
 
-
 def test_distinct_objects_may_reuse_keys_without_changing_bytes(tmp_path):
     # Arrange
     jobs = [
@@ -96,3 +96,20 @@ def test_distinct_objects_may_reuse_keys_without_changing_bytes(tmp_path):
     result = _load_schedule(path)
     # Assert
     assert (result, path.read_bytes()) == (jobs, payload)
+
+
+def test_org_sync_keeps_added_job_when_another_is_cancelled(tmp_path):
+    # Arrange
+    org = tmp_path / "drafts.org"
+    org.write_text(
+        "* Drafts\n\n** TODO New Post\n   SCHEDULED: <9998-12-31 10:00>\n"
+        "   :PROPERTIES:\n   :PLATFORM: twitter\n   :END:\n\nnot dispatched\n"
+    )
+    path = tmp_path / "scheduled.json"
+    removed = {**_FUTURE_JOB, "headline": "Removed Post", "source_file": str(org)}
+    path.write_text(json.dumps([removed]))
+    # Act
+    OrgDraftManager(org).sync_with_scheduler(schedule_file=path)
+    # Assert
+    stored = {job["headline"]: job["status"] for job in json.loads(path.read_text())}
+    assert stored == {"Removed Post": "cancelled", "New Post": "pending"}

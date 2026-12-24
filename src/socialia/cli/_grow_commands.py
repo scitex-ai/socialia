@@ -176,8 +176,10 @@ def cmd_grow(args, output_json: bool = False) -> int:
                 min_followers=min_followers,
                 repeat_interval=interval,
             )
-            if result["success"]:
-                scheduled.append({"query": query, "job_id": result["job_id"]})
+            if not result["success"]:
+                click.echo(f"Error: {result['error']}", err=True)
+                return 1
+            scheduled.append({"query": query, "job_id": result["job_id"]})
 
         if output_json:
             click.echo(json.dumps({"success": True, "scheduled": scheduled}, indent=2))

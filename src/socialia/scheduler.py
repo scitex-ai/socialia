@@ -20,6 +20,17 @@ Tests may override this at the module level for isolation — see
 """
 
 
+GROW_REFUSED = (
+    "Grow jobs cannot be scheduled or repeated: following accounts automatically "
+    "goes against X's automation rules. Follow people one by one with "
+    "'socialia grow twitter follow-user <name>'."
+)
+"""Reason given whenever a scheduled or repeating grow job is refused."""
+
+OVERDUE_LIMIT = timedelta(days=1)
+"""A pending job overdue by more than this is held for a person, not run."""
+
+
 def _resolve_schedule_file(schedule_file=None) -> Path:
     """Resolve the schedule-file path used by a public API call.
 
@@ -153,51 +164,10 @@ def schedule_grow(
         repeat_interval: Repeat interval (e.g., "+1h", "+30m") or None
 
     Returns:
-        dict with 'success', 'job_id', 'scheduled_for'
+        dict with 'success': False and the reason. Nothing is written: scheduled
+        and repeating grow jobs are refused (see ``GROW_REFUSED``).
     """
-    try:
-        scheduled_dt = parse_schedule_time(schedule_time)
-    except ValueError as e:
-        return {"success": False, "error": str(e)}
-
-    original_dt = scheduled_dt
-    if fluctuation > 0:
-        scheduled_dt = add_human_fluctuation(
-            scheduled_dt, max_minutes=fluctuation, bias=fluctuation_bias
-        )
-
-    job = {
-        "id": str(uuid.uuid4())[:8],
-        "type": "grow",
-        "platform": platform,
-        "query": query,
-        "limit": limit,
-        "min_followers": min_followers,
-        "scheduled_for": scheduled_dt.isoformat(),
-        "created_at": datetime.now().isoformat(),
-        "status": "pending",
-    }
-
-    if repeat_interval:
-        job["repeat_interval"] = repeat_interval
-
-    if fluctuation > 0:
-        job["original_time"] = original_dt.isoformat()
-        job["fluctuation_applied"] = (scheduled_dt - original_dt).total_seconds() / 60
-
-    with _jobs() as jobs:
-        jobs.append(job)
-
-    result = {
-        "success": True,
-        "job_id": job["id"],
-        "scheduled_for": scheduled_dt.strftime("%Y-%m-%d %H:%M"),
-    }
-
-    if repeat_interval:
-        result["repeat_interval"] = repeat_interval
-
-    return result
+    return {"success": False, "error": GROW_REFUSED}
 
 
 def schedule_post(
@@ -350,21 +320,19 @@ def update_source_path(old_path: str, new_path: str) -> dict:
     return {"success": True, "updated": updated, "new_path": new_path}
 
 
-def _run_grow_job(job: dict) -> dict:
-    """Execute a grow job."""
-    from .twitter import Twitter
-
-    if job["platform"] != "twitter":
-        return {"success": False, "error": f"Grow not supported for {job['platform']}"}
-
-    client = Twitter()
-    result = client.grow(
-        query=job["query"],
-        limit=job.get("limit", 10),
-        min_followers=job.get("min_followers", 0),
-        dry_run=False,
-    )
-    return result
+def release_job(job_id: str, *, schedule_file=None) -> dict:
+    """Let a held (overdue) job run at the next check, after a person decided so."""
+    with _jobs(schedule_file) as jobs:
+        for job in jobs:
+            if job.get("id") == job_id:
+                if job.get("status") != "held":
+                    return {"success": False, "error": f"Job {job_id} is {job.get('status')}, not held"}
+                job["status"] = "pending"
+                job["scheduled_for"] = datetime.now().isoformat()
+                job["released_at"] = job["scheduled_for"]
+                job.pop("held_reason", None)
+                return {"success": True, "job_id": job_id}
+    return {"success": False, "error": f"No job {job_id}"}
 
 
 def run_due_jobs(*, schedule_file=None) -> list:
@@ -389,16 +357,33 @@ def run_due_jobs(*, schedule_file=None) -> list:
     results = []
     now = datetime.now()
     completed_files = set()
-    new_jobs = []  # For repeat jobs
 
     # 1. Claim the due jobs under the lock, so a second runner skips them and
     #    nobody else's change is lost while the posts run (without the lock).
+    #    Grow jobs are refused, and a job overdue by more than OVERDUE_LIMIT is
+    #    held for a person instead of being run late with all the others.
     with _jobs(schedule_file) as jobs:
         due = []
         for job in jobs:
             if job.get("status") != "pending":
                 continue
-            if datetime.fromisoformat(job["scheduled_for"]) <= now:
+            scheduled = datetime.fromisoformat(job["scheduled_for"])
+            if scheduled > now:
+                continue
+            if job.get("type", "post") == "grow":
+                job["status"] = "refused"
+                job["error"] = GROW_REFUSED
+                results.append({"job_id": job["id"], "success": False, "error": GROW_REFUSED})
+            elif now - scheduled > OVERDUE_LIMIT:
+                hours = int((now - scheduled).total_seconds() // 3600)
+                reason = (
+                    f"Overdue by {hours} h, so it was not posted. Post it with "
+                    f"'socialia schedule release {job['id']}' or cancel it."
+                )
+                job["status"] = "held"
+                job["held_reason"] = reason
+                results.append({"job_id": job["id"], "success": False, "held": True, "error": reason})
+            else:
                 job["status"] = "running"
                 job["claimed_at"] = now.isoformat()
                 due.append(dict(job))
@@ -408,42 +393,10 @@ def run_due_jobs(*, schedule_file=None) -> list:
         try:
             job_type = job.get("type", "post")
 
-            if job_type == "grow":
-                result = _run_grow_job(job)
-                job["status"] = "completed"
-                job["result"] = {
-                    "followed_count": result.get("followed_count", 0),
-                    "rate_limited": result.get("rate_limited", False),
-                }
-                job["executed_at"] = now.isoformat()
-                results.append(
-                    {
-                        "job_id": job["id"],
-                        "type": "grow",
-                        "followed": result.get("followed_count", 0),
-                        "rate_limited": result.get("rate_limited", False),
-                        **result,
-                    }
-                )
-
-                # Schedule repeat if configured
-                if job.get("repeat_interval") and not result.get("rate_limited"):
-                    next_time = parse_schedule_time(job["repeat_interval"])
-                    new_job = {
-                        "id": str(uuid.uuid4())[:8],
-                        "type": "grow",
-                        "platform": job["platform"],
-                        "query": job["query"],
-                        "limit": job.get("limit", 10),
-                        "min_followers": job.get("min_followers", 0),
-                        "scheduled_for": next_time.isoformat(),
-                        "created_at": now.isoformat(),
-                        "status": "pending",
-                        "repeat_interval": job["repeat_interval"],
-                        "parent_job": job["id"],
-                    }
-                    new_jobs.append(new_job)
-
+            if job_type == "grow":  # claimed before this change; never run
+                job["status"] = "refused"
+                job["error"] = GROW_REFUSED
+                results.append({"job_id": job["id"], "success": False, "error": GROW_REFUSED})
             else:
                 # Regular post job
                 client = get_client(job["platform"])
@@ -471,7 +424,6 @@ def run_due_jobs(*, schedule_file=None) -> list:
             stored = by_id.get(done["id"])
             if stored is not None:
                 stored.update({k: done[k] for k in outcome_keys if k in done})
-        jobs.extend(new_jobs)
         finished = {
             source_file: [j for j in jobs if j.get("source_file") == source_file]
             for source_file in completed_files

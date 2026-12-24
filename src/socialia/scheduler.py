@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scheduler for delayed/scheduled posts."""
 
+import hashlib
 import random
 import time
 import uuid
@@ -29,6 +30,48 @@ GROW_REFUSED = (
 
 OVERDUE_LIMIT = timedelta(days=1)
 """A pending job overdue by more than this is held for a person, not run."""
+
+
+MEDIA_KWARGS = {
+    "twitter": ("image",),
+    "youtube": ("video_path", "thumbnail_path"),
+}
+"""Which media files each platform's scheduled post may carry."""
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _record_media(platform: str, media: dict) -> list:
+    """Return the media entries of a planned post; raise ValueError if not usable."""
+    allowed = MEDIA_KWARGS.get(platform, ())
+    entries = []
+    for role, value in media.items():
+        if value is None:
+            continue
+        if role not in allowed:
+            raise ValueError(f"A scheduled {platform} post cannot carry {role}")
+        path = Path(value).expanduser().resolve()
+        if not path.is_file():
+            raise ValueError(f"Media file not found: {path}")
+        entries.append({"role": role, "path": str(path), "sha256": _sha256(path)})
+    return entries
+
+
+def _media_problem(job: dict):
+    """Return why the planned media cannot be posted, or None if all match."""
+    for entry in job.get("media", []):
+        path = Path(entry["path"])
+        if not path.is_file():
+            return f"Media file is missing: {path}. Not posted."
+        if _sha256(path) != entry["sha256"]:
+            return f"Media file changed since it was scheduled: {path}. Not posted."
+    return None
 
 
 def _resolve_schedule_file(schedule_file=None) -> Path:
@@ -178,10 +221,15 @@ def schedule_post(
     fluctuation_bias: str = "none",
     *,
     schedule_file=None,
+    media: dict = None,
     **kwargs,
 ) -> dict:
     """
     Schedule a post for later.
+
+    ``media`` maps a role (twitter: ``image``; youtube: ``video_path``,
+    ``thumbnail_path``) to a file. Each file's path and SHA-256 are stored; at
+    posting time a missing or changed file stops the post.
 
     Args:
         platform: Target platform (twitter, linkedin, etc.)
@@ -196,6 +244,11 @@ def schedule_post(
     """
     try:
         scheduled_dt = parse_schedule_time(schedule_time)
+    except ValueError as e:
+        return {"success": False, "error": str(e)}
+
+    try:
+        media_entries = _record_media(platform, media or {})
     except ValueError as e:
         return {"success": False, "error": str(e)}
 
@@ -218,6 +271,8 @@ def schedule_post(
         "status": "pending",
         "kwargs": kwargs,
     }
+    if media_entries:
+        job["media"] = media_entries
 
     # Track source file if provided (e.g., from org mode)
     if source_file:
@@ -398,9 +453,23 @@ def run_due_jobs(*, schedule_file=None) -> list:
                 job["error"] = GROW_REFUSED
                 results.append({"job_id": job["id"], "success": False, "error": GROW_REFUSED})
             else:
-                # Regular post job
+                # Regular post job: planned media must be unchanged
+                problem = _media_problem(job)
+                if problem:
+                    job["status"] = "failed"
+                    job["error"] = problem
+                    job["executed_at"] = now.isoformat()
+                    results.append({"job_id": job["id"], "success": False, "error": problem})
+                    continue
                 client = get_client(job["platform"])
-                kwargs = job.get("kwargs", {})
+                kwargs = dict(job.get("kwargs", {}))
+                files = {e["role"]: e["path"] for e in job.get("media", [])}
+                if "image" in files:
+                    upload = client.upload_media(files.pop("image"))
+                    if not upload.get("success"):
+                        raise RuntimeError(f"Image upload failed: {upload.get('error')}")
+                    kwargs["media_ids"] = [upload["media_id"]]
+                kwargs.update(files)
                 result = client.post(job["text"], **kwargs)
                 job["status"] = "completed" if result.get("success") else "failed"
                 job["result"] = result

@@ -24,7 +24,7 @@ class Twitter(TwitterGrowthMixin, _Base):
     USER_TWEETS_ENDPOINT = "https://api.x.com/2/users/{user_id}/tweets"
     USER_MENTIONS_ENDPOINT = "https://api.x.com/2/users/{user_id}/mentions"
     SEARCH_ENDPOINT = "https://api.x.com/2/tweets/search/recent"
-    MEDIA_UPLOAD_ENDPOINT = "https://upload.twitter.com/1.1/media/upload.json"
+    MEDIA_UPLOAD_ENDPOINT = "https://api.x.com/2/media/upload"  # see _twitter_media
     USER_BY_USERNAME_ENDPOINT = "https://api.x.com/2/users/by/username/{username}"
     FOLLOW_ENDPOINT = "https://api.x.com/2/users/{source_user_id}/following"
     UNFOLLOW_ENDPOINT = (

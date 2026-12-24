@@ -9,6 +9,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Refuse to load a schedule file that is malformed, holds duplicate object
+  fields or is not a list of jobs, and raise `ValueError` naming the file. It was
+  read as an empty queue, so the next add or run replaced the user's jobs.
+
+- Keep newly added jobs when an org sync also cancels a removed draft; the sync
+  saved its earlier copy of the queue over them.
+
 - Defer public provider imports until attribute access, so plain imports and
   CLI setup metadata do not construct the MCP registry. Preserve public names,
   provider identity, discovery and the legacy optional-MCP strategy fallback.

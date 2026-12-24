@@ -1,6 +1,7 @@
 """Schedule-file controls use owned files; no due post or platform operation runs."""
 
 import json
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -135,13 +136,14 @@ def test_running_job_is_not_dispatched_again(tmp_path):
 
 
 def test_run_records_outcome_by_id_and_keeps_other_jobs(tmp_path):
-    # Arrange: a due job on an unknown platform fails at once, without network.
+    # Arrange: a job due minutes ago on an unknown platform fails at once, without
+    # network (a job overdue by more than a day would be held instead).
     path = tmp_path / "scheduled.json"
     due = {
         **_FUTURE_JOB,
         "id": "due",
         "platform": "nowhere",
-        "scheduled_for": "2000-01-01T00:00:00",
+        "scheduled_for": (datetime.now() - timedelta(minutes=5)).isoformat(),
     }
     path.write_text(json.dumps([due, _FUTURE_JOB]))
     # Act

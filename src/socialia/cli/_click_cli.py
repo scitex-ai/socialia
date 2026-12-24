@@ -24,6 +24,7 @@ Canonical subcommands (read verbs):
     socialia analytics show-sources [--start] [--end]
     socialia schedule list [--full] [--json]
     socialia schedule cancel <job_id>
+    socialia schedule release <job_id>
     socialia schedule run-due
     socialia schedule run-daemon [--interval N]
     socialia schedule update-source <old> <new> [--dry-run] [--yes]
@@ -75,6 +76,7 @@ Deprecated aliases (still accepted, rewritten to canonical names):
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -780,6 +782,36 @@ def cmd_schedule_cancel(job_id, dry_run, yes, as_json):
 
     args = _ns(schedule_command="cancel", job_id=job_id, json=as_json)
     sys.exit(cmd_schedule(args, output_json=as_json))
+
+
+@schedule_group.command("release")
+@click.argument("job_id")
+@click.option("-n", "--dry-run", is_flag=True, default=False, help="Preview only.")
+@click.option("-y", "--yes", is_flag=True, default=False, help="Skip confirmation.")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output as JSON.")
+def cmd_schedule_release(job_id, dry_run, yes, as_json):
+    """Post a held (more than a day overdue) job at the next check.
+
+    \b
+    Example:
+        $ socialia schedule release job-abc123 --yes
+    """
+    if dry_run:
+        click.echo(f"Would release held job {job_id}")
+        sys.exit(0)
+    if not yes:
+        click.echo(f"error: refusing to release job {job_id} without --yes/-y", err=True)
+        sys.exit(2)
+    from ..scheduler import release_job
+
+    result = release_job(job_id)
+    if as_json:
+        click.echo(json.dumps(result, indent=2))
+    elif result["success"]:
+        click.echo(f"Released job {job_id}; it runs at the next check")
+    else:
+        click.echo(f"Error: {result['error']}", err=True)
+    sys.exit(0 if result["success"] else 1)
 
 
 @schedule_group.command("start-due-jobs")

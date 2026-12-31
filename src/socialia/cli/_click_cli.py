@@ -24,6 +24,7 @@ Canonical subcommands (read verbs):
     socialia analytics show-sources [--start] [--end]
     socialia schedule list [--full] [--json]
     socialia schedule cancel <job_id>
+    socialia schedule release <job_id>
     socialia schedule run-due
     socialia schedule run-daemon [--interval N]
     socialia schedule update-source <old> <new> [--dry-run] [--yes]
@@ -75,6 +76,7 @@ Deprecated aliases (still accepted, rewritten to canonical names):
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -782,6 +784,36 @@ def cmd_schedule_cancel(job_id, dry_run, yes, as_json):
     sys.exit(cmd_schedule(args, output_json=as_json))
 
 
+@schedule_group.command("release")
+@click.argument("job_id")
+@click.option("-n", "--dry-run", is_flag=True, default=False, help="Preview only.")
+@click.option("-y", "--yes", is_flag=True, default=False, help="Skip confirmation.")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output as JSON.")
+def cmd_schedule_release(job_id, dry_run, yes, as_json):
+    """Post a held (more than a day overdue) job at the next check.
+
+    \b
+    Example:
+        $ socialia schedule release job-abc123 --yes
+    """
+    if dry_run:
+        click.echo(f"Would release held job {job_id}")
+        sys.exit(0)
+    if not yes:
+        click.echo(f"error: refusing to release job {job_id} without --yes/-y", err=True)
+        sys.exit(2)
+    from ..scheduler import release_job
+
+    result = release_job(job_id)
+    if as_json:
+        click.echo(json.dumps(result, indent=2))
+    elif result["success"]:
+        click.echo(f"Released job {job_id}; it runs at the next check")
+    else:
+        click.echo(f"Error: {result['error']}", err=True)
+    sys.exit(0 if result["success"] else 1)
+
+
 @schedule_group.command("start-due-jobs")
 @click.option("-n", "--dry-run", is_flag=True, default=False, help="Preview only.")
 @click.option("-y", "--yes", is_flag=True, default=False, help="Skip confirmation.")
@@ -871,7 +903,8 @@ def cmd_schedule_update_source(old_path, new_path, dry_run, yes, as_json):
 @main_group.group("completion", invoke_without_command=True)
 @click.pass_context
 def completion_group(ctx):
-    """Shell tab-completion management.
+    """Shell tab-completion management (drop-in contract v1: install writes
+    the drop-in file and never touches rc files).
 
     \b
     Example:
@@ -899,7 +932,7 @@ def completion_group(ctx):
 @click.option("-y", "--yes", is_flag=True, default=False, help="Skip confirmation.")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output as JSON.")
 def cmd_completion_install(shell, dry_run, yes, as_json):
-    """Install shell completion to RC file.
+    """Install the shell completion drop-in (never touches rc files).
 
     \b
     Example:
@@ -918,7 +951,7 @@ def cmd_completion_install(shell, dry_run, yes, as_json):
 @main_group.command("show-completion-status")
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output as JSON.")
 def cmd_show_completion_status(as_json):
-    """Show shell completion installation status.
+    """Show shell completion drop-in status (checks the drop-in file).
 
     \b
     Example:
@@ -952,7 +985,7 @@ def cmd_show_completion_zsh(as_json):
 
     \b
     Example:
-        $ socialia show-completion-zsh > ~/.zsh/completions/_socialia
+        $ socialia completion install --shell zsh
     """
     from ._completion_commands import cmd_completion
 
@@ -1402,7 +1435,7 @@ def cmd_grow_show_user(ctx, username, as_json):
 
     \b
     Example:
-        $ socialia grow twitter show-user @ywatanabe
+        $ socialia grow twitter show-user example_account
     """
     from ._grow_commands import cmd_grow
 
@@ -1428,7 +1461,7 @@ def cmd_grow_follow_user(ctx, username, dry_run, yes, as_json):
 
     \b
     Example:
-        $ socialia grow twitter follow-user @ywatanabe --yes
+        $ socialia grow twitter follow-user example_account --yes
     """
     if not dry_run and not yes:
         click.echo(f"error: refusing to follow {username} without --yes/-y", err=True)
@@ -1621,6 +1654,10 @@ try:
     attach_shell_completion(main_group, prog_name="socialia")
 except ImportError:
     pass
+
+# Drop-in contract v1: socialia's own `completion` group (install/status)
+# must win over the hidden `completion` rename stub registered above.
+main_group.add_command(completion_group, name="completion")
 
 
 # Inject version line into root --help (§4).

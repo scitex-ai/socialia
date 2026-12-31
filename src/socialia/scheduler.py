@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Scheduler for delayed/scheduled posts."""
 
-import json
 import random
 import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import click
+
 from ._paths import get_schedule_file as _get_schedule_file
+from ._schedule_media import _media_problem, _record_media
+from ._schedule_store import _decode_schedule, schedule_transaction
 
 SCHEDULE_FILE: Path = _get_schedule_file()
 """Path to the scheduled-jobs JSON file (under ``~/.scitex/socialia/runtime/``).
@@ -16,6 +19,17 @@ SCHEDULE_FILE: Path = _get_schedule_file()
 Tests may override this at the module level for isolation — see
 ``_resolve_schedule_file``.
 """
+
+
+GROW_REFUSED = (
+    "Grow jobs cannot be scheduled or repeated: following accounts automatically "
+    "goes against X's automation rules. Follow people one by one with "
+    "'socialia grow twitter follow-user <name>'."
+)
+"""Reason given whenever a scheduled or repeating grow job is refused."""
+
+OVERDUE_LIMIT = timedelta(days=1)
+"""A pending job overdue by more than this is held for a person, not run."""
 
 
 def _resolve_schedule_file(schedule_file=None) -> Path:
@@ -59,25 +73,31 @@ def add_human_fluctuation(
 def _ensure_schedule_file(schedule_file=None):
     """Ensure schedule directory and file exist."""
     sf = _resolve_schedule_file(schedule_file)
-    sf.parent.mkdir(parents=True, exist_ok=True)
     if not sf.exists():
-        sf.write_text("[]")
+        with schedule_transaction(sf):
+            pass
     return sf
 
 
 def _load_schedule(schedule_file=None) -> list:
-    """Load scheduled jobs."""
+    """Load jobs without discarding corrupt or unsupported schedule data.
+
+    Read-only. To change jobs, use ``_jobs`` so the read and the write happen
+    under one lock.
+    """
     sf = _ensure_schedule_file(schedule_file)
-    try:
-        return json.loads(sf.read_text())
-    except (json.JSONDecodeError, FileNotFoundError):
-        return []
+    return _decode_schedule(sf.read_text(), source=sf)
 
 
 def _save_schedule(jobs: list, schedule_file=None):
-    """Save scheduled jobs."""
-    sf = _ensure_schedule_file(schedule_file)
-    sf.write_text(json.dumps(jobs, indent=2))
+    """Replace the schedule with ``jobs`` atomically (no read-merge)."""
+    with _jobs(schedule_file) as current:
+        current[:] = jobs
+
+
+def _jobs(schedule_file=None):
+    """Locked read-change-write of the schedule (see ``schedule_transaction``)."""
+    return schedule_transaction(_resolve_schedule_file(schedule_file))
 
 
 def parse_schedule_time(time_str: str) -> datetime:
@@ -145,52 +165,10 @@ def schedule_grow(
         repeat_interval: Repeat interval (e.g., "+1h", "+30m") or None
 
     Returns:
-        dict with 'success', 'job_id', 'scheduled_for'
+        dict with 'success': False and the reason. Nothing is written: scheduled
+        and repeating grow jobs are refused (see ``GROW_REFUSED``).
     """
-    try:
-        scheduled_dt = parse_schedule_time(schedule_time)
-    except ValueError as e:
-        return {"success": False, "error": str(e)}
-
-    original_dt = scheduled_dt
-    if fluctuation > 0:
-        scheduled_dt = add_human_fluctuation(
-            scheduled_dt, max_minutes=fluctuation, bias=fluctuation_bias
-        )
-
-    job = {
-        "id": str(uuid.uuid4())[:8],
-        "type": "grow",
-        "platform": platform,
-        "query": query,
-        "limit": limit,
-        "min_followers": min_followers,
-        "scheduled_for": scheduled_dt.isoformat(),
-        "created_at": datetime.now().isoformat(),
-        "status": "pending",
-    }
-
-    if repeat_interval:
-        job["repeat_interval"] = repeat_interval
-
-    if fluctuation > 0:
-        job["original_time"] = original_dt.isoformat()
-        job["fluctuation_applied"] = (scheduled_dt - original_dt).total_seconds() / 60
-
-    jobs = _load_schedule()
-    jobs.append(job)
-    _save_schedule(jobs)
-
-    result = {
-        "success": True,
-        "job_id": job["id"],
-        "scheduled_for": scheduled_dt.strftime("%Y-%m-%d %H:%M"),
-    }
-
-    if repeat_interval:
-        result["repeat_interval"] = repeat_interval
-
-    return result
+    return {"success": False, "error": GROW_REFUSED}
 
 
 def schedule_post(
@@ -201,10 +179,15 @@ def schedule_post(
     fluctuation_bias: str = "none",
     *,
     schedule_file=None,
+    media: dict = None,
     **kwargs,
 ) -> dict:
     """
     Schedule a post for later.
+
+    ``media`` maps a role (twitter: ``image``; youtube: ``video_path``,
+    ``thumbnail_path``) to a file. Each file's path and SHA-256 are stored; at
+    posting time a missing or changed file stops the post.
 
     Args:
         platform: Target platform (twitter, linkedin, etc.)
@@ -219,6 +202,11 @@ def schedule_post(
     """
     try:
         scheduled_dt = parse_schedule_time(schedule_time)
+    except ValueError as e:
+        return {"success": False, "error": str(e)}
+
+    try:
+        media_entries = _record_media(platform, media or {})
     except ValueError as e:
         return {"success": False, "error": str(e)}
 
@@ -241,6 +229,8 @@ def schedule_post(
         "status": "pending",
         "kwargs": kwargs,
     }
+    if media_entries:
+        job["media"] = media_entries
 
     # Track source file if provided (e.g., from org mode)
     if source_file:
@@ -253,9 +243,8 @@ def schedule_post(
         job["original_time"] = original_dt.isoformat()
         job["fluctuation_applied"] = (scheduled_dt - original_dt).total_seconds() / 60
 
-    jobs = _load_schedule(schedule_file)
-    jobs.append(job)
-    _save_schedule(jobs, schedule_file)
+    with _jobs(schedule_file) as jobs:
+        jobs.append(job)
 
     result = {
         "success": True,
@@ -297,11 +286,9 @@ def list_scheduled(full: bool = False, *, schedule_file=None) -> list:
         full: If True, return all jobs including cancelled/completed.
               If False (default), return only pending jobs.
     """
-    jobs = _load_schedule(schedule_file)
-
-    # Cancel jobs whose source file is gone
-    if _cancel_orphaned_jobs(jobs):
-        _save_schedule(jobs, schedule_file)
+    with _jobs(schedule_file) as jobs:
+        # Cancel jobs whose source file is gone
+        _cancel_orphaned_jobs(jobs)
 
     if full:
         # Return all jobs sorted by scheduled time
@@ -314,66 +301,60 @@ def list_scheduled(full: bool = False, *, schedule_file=None) -> list:
 
 def cancel_scheduled(job_id: str, *, schedule_file=None) -> dict:
     """Cancel a scheduled job. Supports prefix matching like screen -r."""
-    jobs = _load_schedule(schedule_file)
-
-    # Find matching jobs (prefix match)
-    matches = [
-        j for j in jobs if j["id"].startswith(job_id) and j.get("status") == "pending"
-    ]
+    with _jobs(schedule_file) as jobs:
+        # Find matching jobs (prefix match)
+        matches = [
+            j
+            for j in jobs
+            if j["id"].startswith(job_id) and j.get("status") in ("pending", "held")
+        ]
+        if len(matches) == 1:
+            matches[0]["status"] = "cancelled"
 
     if len(matches) == 0:
         return {"success": False, "error": f"Job not found: {job_id}"}
-    elif len(matches) > 1:
+    if len(matches) > 1:
         ids = [m["id"] for m in matches]
         return {
             "success": False,
             "error": f"Ambiguous ID '{job_id}' matches: {', '.join(ids)}",
         }
-
-    # Single match - cancel it
-    job = matches[0]
-    job["status"] = "cancelled"
-    _save_schedule(jobs, schedule_file)
-    return {"success": True, "cancelled": job["id"]}
+    return {"success": True, "cancelled": matches[0]["id"]}
 
 
 def update_source_path(old_path: str, new_path: str) -> dict:
     """Update source_file path for all matching jobs (after file rename)."""
-    jobs = _load_schedule()
     updated = 0
-    for job in jobs:
-        if job.get("source_file") == old_path and job.get("status") == "pending":
-            job["source_file"] = new_path
-            updated += 1
-    if updated > 0:
-        _save_schedule(jobs)
+    with _jobs() as jobs:
+        for job in jobs:
+            if job.get("source_file") == old_path and job.get("status") == "pending":
+                job["source_file"] = new_path
+                updated += 1
     return {"success": True, "updated": updated, "new_path": new_path}
 
 
-def _run_grow_job(job: dict) -> dict:
-    """Execute a grow job."""
-    from .twitter import Twitter
-
-    if job["platform"] != "twitter":
-        return {"success": False, "error": f"Grow not supported for {job['platform']}"}
-
-    client = Twitter()
-    result = client.grow(
-        query=job["query"],
-        limit=job.get("limit", 10),
-        min_followers=job.get("min_followers", 0),
-        dry_run=False,
-    )
-    return result
+def release_job(job_id: str, *, schedule_file=None) -> dict:
+    """Let a held (overdue) job run at the next check, after a person decided so."""
+    with _jobs(schedule_file) as jobs:
+        for job in jobs:
+            if job.get("id") == job_id:
+                if job.get("status") != "held":
+                    return {"success": False, "error": f"Job {job_id} is {job.get('status')}, not held"}
+                job["status"] = "pending"
+                job["scheduled_for"] = datetime.now().isoformat()
+                job["released_at"] = job["scheduled_for"]
+                job.pop("held_reason", None)
+                return {"success": True, "job_id": job_id}
+    return {"success": False, "error": f"No job {job_id}"}
 
 
 def run_due_jobs(*, schedule_file=None) -> list:
     """Run all jobs that are due. Returns list of results."""
-    from .twitter import Twitter
     from .linkedin import LinkedIn
-    from .reddit import Reddit
-    from .youtube import YouTube
     from .org_files import move_to_posted
+    from .reddit import Reddit
+    from .twitter import Twitter
+    from .youtube import YouTube
 
     def get_client(platform):
         if platform == "twitter":
@@ -386,110 +367,125 @@ def run_due_jobs(*, schedule_file=None) -> list:
             return YouTube()
         raise ValueError(f"Unknown platform: {platform}")
 
-    jobs = _load_schedule(schedule_file)
     results = []
     now = datetime.now()
     completed_files = set()
-    new_jobs = []  # For repeat jobs
 
-    for job in jobs:
-        if job.get("status") != "pending":
-            continue
+    # 1. Claim the due jobs under the lock, so a second runner skips them and
+    #    nobody else's change is lost while the posts run (without the lock).
+    #    Grow jobs are refused, and a job overdue by more than OVERDUE_LIMIT is
+    #    held for a person instead of being run late with all the others.
+    with _jobs(schedule_file) as jobs:
+        due = []
+        for job in jobs:
+            if job.get("status") != "pending":
+                continue
+            scheduled = datetime.fromisoformat(job["scheduled_for"])
+            if scheduled > now:
+                continue
+            if job.get("type", "post") == "grow":
+                job["status"] = "refused"
+                job["error"] = GROW_REFUSED
+                results.append({"job_id": job["id"], "success": False, "error": GROW_REFUSED})
+            elif now - scheduled > OVERDUE_LIMIT:
+                hours = int((now - scheduled).total_seconds() // 3600)
+                reason = (
+                    f"Overdue by {hours} h, so it was not posted. Post it with "
+                    f"'socialia schedule release {job['id']} --yes' or cancel it."
+                )
+                job["status"] = "held"
+                job["held_reason"] = reason
+                results.append({"job_id": job["id"], "success": False, "held": True, "error": reason})
+            else:
+                job["status"] = "running"
+                job["claimed_at"] = now.isoformat()
+                due.append(dict(job))
 
-        scheduled = datetime.fromisoformat(job["scheduled_for"])
-        if scheduled <= now:
-            # Job is due
-            try:
-                job_type = job.get("type", "post")
+    for job in due:
+        # Job is due
+        try:
+            job_type = job.get("type", "post")
 
-                if job_type == "grow":
-                    result = _run_grow_job(job)
-                    job["status"] = "completed"
-                    job["result"] = {
-                        "followed_count": result.get("followed_count", 0),
-                        "rate_limited": result.get("rate_limited", False),
-                    }
+            if job_type == "grow":  # claimed before this change; never run
+                job["status"] = "refused"
+                job["error"] = GROW_REFUSED
+                results.append({"job_id": job["id"], "success": False, "error": GROW_REFUSED})
+            else:
+                # Regular post job: planned media must be unchanged
+                problem = _media_problem(job)
+                if problem:
+                    job["status"] = "failed"
+                    job["error"] = problem
                     job["executed_at"] = now.isoformat()
-                    results.append(
-                        {
-                            "job_id": job["id"],
-                            "type": "grow",
-                            "followed": result.get("followed_count", 0),
-                            "rate_limited": result.get("rate_limited", False),
-                            **result,
-                        }
-                    )
+                    results.append({"job_id": job["id"], "success": False, "error": problem})
+                    continue
+                client = get_client(job["platform"])
+                kwargs = dict(job.get("kwargs", {}))
+                files = {e["role"]: e["path"] for e in job.get("media", [])}
+                if "image" in files:
+                    upload = client.upload_media(files.pop("image"))
+                    if not upload.get("success"):
+                        raise RuntimeError(f"Image upload failed: {upload.get('error')}")
+                    kwargs["media_ids"] = [upload["media_id"]]
+                kwargs.update(files)
+                result = client.post(job["text"], **kwargs)
+                job["status"] = "completed" if result.get("success") else "failed"
+                job["result"] = result
+                job["executed_at"] = now.isoformat()
+                results.append({"job_id": job["id"], **result})
 
-                    # Schedule repeat if configured
-                    if job.get("repeat_interval") and not result.get("rate_limited"):
-                        next_time = parse_schedule_time(job["repeat_interval"])
-                        new_job = {
-                            "id": str(uuid.uuid4())[:8],
-                            "type": "grow",
-                            "platform": job["platform"],
-                            "query": job["query"],
-                            "limit": job.get("limit", 10),
-                            "min_followers": job.get("min_followers", 0),
-                            "scheduled_for": next_time.isoformat(),
-                            "created_at": now.isoformat(),
-                            "status": "pending",
-                            "repeat_interval": job["repeat_interval"],
-                            "parent_job": job["id"],
-                        }
-                        new_jobs.append(new_job)
+                # Track completed source files
+                if result.get("success") and job.get("source_file"):
+                    completed_files.add(job["source_file"])
 
-                else:
-                    # Regular post job
-                    client = get_client(job["platform"])
-                    kwargs = job.get("kwargs", {})
-                    result = client.post(job["text"], **kwargs)
-                    job["status"] = "completed" if result.get("success") else "failed"
-                    job["result"] = result
-                    job["executed_at"] = now.isoformat()
-                    results.append({"job_id": job["id"], **result})
+        except Exception as e:
+            job["status"] = "failed"
+            job["error"] = str(e)
+            results.append({"job_id": job["id"], "success": False, "error": str(e)})
 
-                    # Track completed source files
-                    if result.get("success") and job.get("source_file"):
-                        completed_files.add(job["source_file"])
+    # 2. Record the outcomes and the repeat jobs under the lock.
+    outcome_keys = ("status", "result", "error", "executed_at")
+    with _jobs(schedule_file) as jobs:
+        by_id = {j["id"]: j for j in jobs}
+        for done in due:
+            stored = by_id.get(done["id"])
+            if stored is not None:
+                stored.update({k: done[k] for k in outcome_keys if k in done})
+        finished = {
+            source_file: [j for j in jobs if j.get("source_file") == source_file]
+            for source_file in completed_files
+        }
 
-            except Exception as e:
-                job["status"] = "failed"
-                job["error"] = str(e)
-                results.append({"job_id": job["id"], "success": False, "error": str(e)})
-
-    # Add new repeat jobs
-    jobs.extend(new_jobs)
-    _save_schedule(jobs, schedule_file)
-
-    # Move completed source files to posted/ if all jobs for that file are done
-    for source_file in completed_files:
-        file_jobs = [j for j in jobs if j.get("source_file") == source_file]
-        all_done = all(j.get("status") in ("completed", "cancelled") for j in file_jobs)
-        if all_done:
+    # 3. Move fully posted source files to posted/, then record the new paths.
+    moved = {}
+    for source_file, file_jobs in finished.items():
+        if all(j.get("status") in ("completed", "cancelled") for j in file_jobs):
             src_path = Path(source_file)
             if src_path.exists():
                 new_path = move_to_posted(src_path)
                 if new_path and new_path != src_path:
-                    # Update source_file paths in jobs
-                    for j in file_jobs:
-                        j["source_file"] = str(new_path)
-                    _save_schedule(jobs, schedule_file)
+                    moved[source_file] = str(new_path)
+    if moved:
+        with _jobs(schedule_file) as jobs:
+            for j in jobs:
+                if j.get("source_file") in moved:
+                    j["source_file"] = moved[j["source_file"]]
 
     return results
 
 
 def run_daemon(interval: int = 60):
     """Run scheduler daemon that checks for due jobs."""
-    print(f"Scheduler daemon started (checking every {interval}s)")
-    print(f"Schedule file: {SCHEDULE_FILE}")
-    print("Press Ctrl+C to stop")
+    click.echo(f"Scheduler daemon started (checking every {interval}s)")
+    click.echo(f"Schedule file: {SCHEDULE_FILE}")
+    click.echo("Press Ctrl+C to stop")
 
     try:
         while True:
             results = run_due_jobs()
             for r in results:
                 status = "✅" if r.get("success") else "❌"
-                print(f"{status} Job {r['job_id']}: {r}")
+                click.echo(f"{status} Job {r['job_id']}: {r}")
             time.sleep(interval)
     except KeyboardInterrupt:
-        print("\nDaemon stopped")
+        click.echo("\nDaemon stopped")

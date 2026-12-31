@@ -45,8 +45,14 @@ socialia youtube                 # YouTube batch operations
 # MCP server
 socialia mcp start
 socialia mcp list-tools
+socialia mcp list-tools --module analytics --json
 socialia mcp doctor
+socialia mcp show-installation --json
 
 # Introspection
 socialia list-python-apis [-v]
 ```
+
+`mcp show-installation --json` and its alias `mcp installation --json` emit
+an `mcpServers` object with placeholder credentials. The catalog options
+`--module analytics --json` display the four analytics tools and their count.

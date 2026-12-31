@@ -42,7 +42,7 @@ def main():
     tweets = [
         "1/3 Thread about Socialia - a unified social media management tool",
         "2/3 Features:\n- Multi-platform posting (Twitter, LinkedIn)\n- Thread support\n- CLI and Python API\n- MCP server for AI integration",
-        "3/3 Built for researchers and developers who need programmatic social media access.\n\nGitHub: https://github.com/ywatanabe1989/socialia",
+        "3/3 Built for researchers and developers who need programmatic social media access.\n\nGitHub: https://github.com/scitex-ai/socialia",
     ]
 
     if args.dry_run:

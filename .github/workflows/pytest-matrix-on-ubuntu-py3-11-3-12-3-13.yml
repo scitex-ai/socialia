@@ -1,14 +1,5 @@
 name: tests
 
-# PILOT: org-level reusable-workflow caller (scitex-ai/.github, 2026-07-10).
-# Triggers preserved verbatim from the prior local file. The prior local
-# job ran on `ubuntu-latest` with `actions/setup-python` + pip; the reusable
-# workflow instead runs on the self-hosted `spartan-cpu` runner with `uv`
-# (same as the org's canonical CI) — this repo already has a
-# `spartan-cpu-socialia-01` self-hosted runner registered (confirmed via
-# `gh api repos/.../actions/runners`), so this is a deliberate
-# infra-standardization, not a functional change to the pytest suite itself.
-
 on:
   push:
     branches: [main, develop]
@@ -22,4 +13,6 @@ jobs:
   pytest-matrix:
     # New required-status-check context: "pytest-matrix / pytest-matrix-on-ubuntu-py<X.YY>"
     uses: scitex-ai/.github/.github/workflows/pytest-matrix.yml@main
+    with:
+      runs_on: '["ubuntu-24.04"]'
     secrets: inherit

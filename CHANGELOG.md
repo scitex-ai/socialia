@@ -7,6 +7,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+- Scheduled posts retain X images and YouTube videos and thumbnails. A missing
+  or changed attachment stops the post. X uploads use v2 media endpoints with
+  OAuth 1.0a for existing apps.
+- The scheduler preserves concurrent updates and rejects malformed queues.
+  Posts overdue by more than 24 hours can be released or cancelled. Scheduled
+  follow jobs are refused. After an interruption, check the platform before
+  retrying posts still marked as running.
+- Shell completion installs a drop-in file for Bash or Zsh.
+- MCP starts over stdio, exposes the analytics catalog and per-platform status,
+  and emits client setup JSON with placeholder credentials. Clients load on
+  first use.
+
 ## [0.5.11]
 
 ### Changed

@@ -45,7 +45,7 @@ python -c "import socialia; print(socialia.__version__)"
 ## Editable install (development)
 
 ```bash
-git clone https://github.com/ywatanabe1989/socialia
+git clone https://github.com/scitex-ai/socialia
 cd socialia
 pip install -e .[all]
 ```

@@ -402,6 +402,8 @@ class OrgDraftManager:
         self,
         fluctuation: int = 0,
         fluctuation_bias: str = "none",
+        *,
+        schedule_file=None,
     ) -> dict:
         """Sync org file with scheduler - org file is the source of truth.
 
@@ -413,33 +415,33 @@ class OrgDraftManager:
         Args:
             fluctuation: Max random fluctuation in minutes (0=disabled)
             fluctuation_bias: "early", "late", or "none"
+            schedule_file: Schedule file to sync (default: the user's queue)
 
         Returns:
             dict with sync results (added, cancelled, unchanged)
         """
-        from .scheduler import _load_schedule, _save_schedule, schedule_post
+        from .scheduler import _jobs, schedule_post
 
         # Get org drafts that should be scheduled (by headline as key)
         org_scheduled = {d.headline: d for d in self.get_scheduled()}
-
-        # Get current scheduler jobs for this file (by headline as key)
-        jobs = _load_schedule()
-        file_jobs = {
-            j.get("headline", j.get("id")): j
-            for j in jobs
-            if j.get("source_file") == str(self.filepath)
-            and j.get("status") == "pending"
-        }
 
         added = []
         cancelled = []
         unchanged = []
 
-        # Cancel jobs not in org anymore (or marked DONE)
-        for headline, job in file_jobs.items():
-            if headline not in org_scheduled:
-                job["status"] = "cancelled"
-                cancelled.append(job["id"])
+        # Cancel jobs not in org anymore (or marked DONE) in one locked
+        # read-change-write; schedule_post below takes the lock again per job.
+        with _jobs(schedule_file) as jobs:
+            file_jobs = {
+                j.get("headline", j.get("id")): j
+                for j in jobs
+                if j.get("source_file") == str(self.filepath)
+                and j.get("status") == "pending"
+            }
+            for headline, job in file_jobs.items():
+                if headline not in org_scheduled:
+                    job["status"] = "cancelled"
+                    cancelled.append(job["id"])
 
         # Add/check org drafts
         for headline, draft in org_scheduled.items():
@@ -457,13 +459,10 @@ class OrgDraftManager:
                     source_file=str(self.filepath),
                     headline=headline,
                     draft_id=draft.draft_id,
+                    schedule_file=schedule_file,
                 )
                 if result.get("success"):
                     added.append(headline)
-
-        # Save cancelled jobs
-        if cancelled:
-            _save_schedule(jobs)
 
         return {
             "success": True,

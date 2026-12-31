@@ -49,7 +49,7 @@ Complete step-by-step instructions for setting up API access.
 Add to `.env`:
 
 ```bash
-export SCITEX_X_CONSUMER_KEY="kkjFPvxTZq7ZcxA2DOZbQntu9"
+export SCITEX_X_CONSUMER_KEY="your_consumer_key_here"
 export SCITEX_X_CONSUMER_KEY_SECRET="your_consumer_secret_here"
 export SCITEX_X_ACCESSTOKEN="your_access_token_here"
 export SCITEX_X_ACCESSTOKEN_SECRET="your_access_token_secret_here"

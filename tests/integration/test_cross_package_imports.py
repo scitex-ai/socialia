@@ -34,9 +34,8 @@ def test_cross_package_import(module_name):
     """Importing socialia's declared cross-package dependency must succeed."""
     # Arrange
     target = module_name
-    # Act: skip on the ROOT (lean installs may lack the peer), then
-    # hard-import the FULL path so a renamed submodule fails loudly
-    # instead of being silently skipped (PS-140).
+    # Act — PS-140: skip on the ROOT so a renamed submodule is never
+    # silently skipped, then hard-import the FULL path (scitex-ai/scitex-hpc#88).
     pytest.importorskip(target.split(".")[0])
     module = importlib.import_module(target)
     # Assert

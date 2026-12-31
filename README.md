@@ -1,14 +1,18 @@
 # Socialia
 
+<p align="center">
+  <a href="https://scitex.ai"><img src="docs/scitex-icon-navy-inverted.png" alt="SciTeX" width="80"></a>
+</p>
+
 **Unified social media management — posting, analytics, and insights**
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Documentation Status](https://readthedocs.org/projects/socialia/badge/?version=latest)](https://socialia.readthedocs.io/en/latest/?badge=latest)
-[![CI](https://github.com/ywatanabe1989/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml/badge.svg)](https://github.com/ywatanabe1989/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml)
+[![CI](https://github.com/scitex-ai/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml/badge.svg)](https://github.com/scitex-ai/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml)
 
 Part of [**SciTeX**](https://scitex.ai) for scientific research automation.
 
-📚 **[Documentation](https://socialia.readthedocs.io/)** | 🐙 **[GitHub](https://github.com/ywatanabe1989/socialia)**
+📚 **[Documentation](https://socialia.readthedocs.io/)** | 🐙 **[GitHub](https://github.com/scitex-ai/socialia)**
 
 > **Interfaces:** Python ⭐ · CLI ⭐ · MCP ⭐⭐⭐ (primary) · Skills ⭐⭐ · Hook — · HTTP —
 
@@ -47,10 +51,8 @@ socialia post linkedin --file drafts/announce.md
 
 # Schedule + analytics
 socialia schedule list
-socialia analytics show-pageviews --days 7
+socialia analytics show-pageviews --start 7daysAgo --end today
 ```
-
-![socialia CLI demo](docs/cli-demo.svg)
 
 ## Architecture
 
@@ -291,15 +293,20 @@ socialia mcp doctor
 
 # List available MCP tools
 socialia mcp list-tools
+socialia mcp list-tools --module analytics --json
 
-# Show Claude Desktop configuration
-socialia mcp installation
+# Show configuration for clients that accept an mcpServers object
+socialia mcp show-installation --json
 
 # Start the MCP server
 socialia mcp start
 ```
 
-Add to Claude Code settings:
+`--json` emits the configuration object with credential placeholders.
+The analytics filter lists the four analytics tools. The `total` and module
+`count` describe the displayed tools.
+
+For clients that accept an `mcpServers` object:
 
 ```json
 {
@@ -430,3 +437,9 @@ def share_results(twitter=stx.INJECTED):
   <br>
   AGPL-3.0
 </p>
+
+## Release maintenance
+
+The release workflow accepts an existing version tag such as `v0.6.0`. It
+checks the merge into `main` and the pull request results, then builds, inspects
+and installs the wheel before publishing to PyPI and GitHub Releases.

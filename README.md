@@ -8,11 +8,11 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Documentation Status](https://readthedocs.org/projects/socialia/badge/?version=latest)](https://socialia.readthedocs.io/en/latest/?badge=latest)
-[![CI](https://github.com/ywatanabe1989/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml/badge.svg)](https://github.com/ywatanabe1989/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml)
+[![CI](https://github.com/scitex-ai/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml/badge.svg)](https://github.com/scitex-ai/socialia/actions/workflows/pytest-matrix-on-ubuntu-py3-11-3-12-3-13.yml)
 
 Part of [**SciTeX**](https://scitex.ai) for scientific research automation.
 
-📚 **[Documentation](https://socialia.readthedocs.io/)** | 🐙 **[GitHub](https://github.com/ywatanabe1989/socialia)**
+📚 **[Documentation](https://socialia.readthedocs.io/)** | 🐙 **[GitHub](https://github.com/scitex-ai/socialia)**
 
 > **Interfaces:** Python ⭐ · CLI ⭐ · MCP ⭐⭐⭐ (primary) · Skills ⭐⭐ · Hook — · HTTP —
 
@@ -302,15 +302,9 @@ socialia mcp show-installation --json
 socialia mcp start
 ```
 
-`--json` emits only the configuration object, with credential placeholders.
-This source fix requires the next release after 0.5.15. Without `--json`, the
-existing human-readable setup instructions remain available.
-
-The analytics catalog filter also requires the source fixes after 0.5.15.
-It selects printed tool metadata; it does not disable other server tools.
-In the current source JSON, `total` counts the displayed tools and each
-module's `count` describes its displayed group. The unfiltered catalog still
-contains the same eight registered tools.
+`--json` emits the configuration object with credential placeholders.
+The analytics filter lists the four analytics tools. The `total` and module
+`count` describe the displayed tools.
 
 For clients that accept an `mcpServers` object:
 
@@ -446,17 +440,6 @@ def share_results(twitter=stx.INJECTED):
 
 ## Release maintenance
 
-The release workflow accepts an existing stable tag in `vX.Y.Z` form, either
-from a tag push or the manual version input. Branch names, commit IDs,
-prereleases, and multiline values are rejected before writing workflow outputs.
-All four release jobs check out the selected tag explicitly; the publication
-helper therefore comes from that tag rather than the default branch.
-
-Run `pytest tests/integration/test_release_tag_admission.py` to check the
-resolver with local Bash processes. These tests do not publish packages or
-qualify the release runtime, dependency profile, or built artifacts.
-
-The legacy SIF test helper installs the complete `.[all,dev]` profile once and
-stops if that install fails. Its local shell-control regression tests check
-command selection and failure propagation only; native SIF/runtime and package
-artifact qualification remain separate release requirements.
+The release workflow accepts an existing version tag such as `v0.6.0`. It
+checks the merge into `main` and the pull request results, then builds, inspects
+and installs the wheel before publishing to PyPI and GitHub Releases.

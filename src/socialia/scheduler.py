@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Scheduler for delayed/scheduled posts."""
 
-import hashlib
 import random
 import time
 import uuid
@@ -11,7 +10,8 @@ from pathlib import Path
 import click
 
 from ._paths import get_schedule_file as _get_schedule_file
-from ._schedule_store import _decode_schedule, _write_atomic, schedule_transaction
+from ._schedule_media import _media_problem, _record_media
+from ._schedule_store import _decode_schedule, schedule_transaction
 
 SCHEDULE_FILE: Path = _get_schedule_file()
 """Path to the scheduled-jobs JSON file (under ``~/.scitex/socialia/runtime/``).
@@ -30,48 +30,6 @@ GROW_REFUSED = (
 
 OVERDUE_LIMIT = timedelta(days=1)
 """A pending job overdue by more than this is held for a person, not run."""
-
-
-MEDIA_KWARGS = {
-    "twitter": ("image",),
-    "youtube": ("video_path", "thumbnail_path"),
-}
-"""Which media files each platform's scheduled post may carry."""
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _record_media(platform: str, media: dict) -> list:
-    """Return the media entries of a planned post; raise ValueError if not usable."""
-    allowed = MEDIA_KWARGS.get(platform, ())
-    entries = []
-    for role, value in media.items():
-        if value is None:
-            continue
-        if role not in allowed:
-            raise ValueError(f"A scheduled {platform} post cannot carry {role}")
-        path = Path(value).expanduser().resolve()
-        if not path.is_file():
-            raise ValueError(f"Media file not found: {path}")
-        entries.append({"role": role, "path": str(path), "sha256": _sha256(path)})
-    return entries
-
-
-def _media_problem(job: dict):
-    """Return why the planned media cannot be posted, or None if all match."""
-    for entry in job.get("media", []):
-        path = Path(entry["path"])
-        if not path.is_file():
-            return f"Media file is missing: {path}. Not posted."
-        if _sha256(path) != entry["sha256"]:
-            return f"Media file changed since it was scheduled: {path}. Not posted."
-    return None
 
 
 def _resolve_schedule_file(schedule_file=None) -> Path:
@@ -115,9 +73,9 @@ def add_human_fluctuation(
 def _ensure_schedule_file(schedule_file=None):
     """Ensure schedule directory and file exist."""
     sf = _resolve_schedule_file(schedule_file)
-    sf.parent.mkdir(parents=True, exist_ok=True)
     if not sf.exists():
-        _write_atomic(sf, [])
+        with schedule_transaction(sf):
+            pass
     return sf
 
 
@@ -133,8 +91,8 @@ def _load_schedule(schedule_file=None) -> list:
 
 def _save_schedule(jobs: list, schedule_file=None):
     """Replace the schedule with ``jobs`` atomically (no read-merge)."""
-    sf = _ensure_schedule_file(schedule_file)
-    _write_atomic(sf, jobs)
+    with _jobs(schedule_file) as current:
+        current[:] = jobs
 
 
 def _jobs(schedule_file=None):
@@ -348,7 +306,7 @@ def cancel_scheduled(job_id: str, *, schedule_file=None) -> dict:
         matches = [
             j
             for j in jobs
-            if j["id"].startswith(job_id) and j.get("status") == "pending"
+            if j["id"].startswith(job_id) and j.get("status") in ("pending", "held")
         ]
         if len(matches) == 1:
             matches[0]["status"] = "cancelled"
@@ -433,7 +391,7 @@ def run_due_jobs(*, schedule_file=None) -> list:
                 hours = int((now - scheduled).total_seconds() // 3600)
                 reason = (
                     f"Overdue by {hours} h, so it was not posted. Post it with "
-                    f"'socialia schedule release {job['id']}' or cancel it."
+                    f"'socialia schedule release {job['id']} --yes' or cancel it."
                 )
                 job["status"] = "held"
                 job["held_reason"] = reason

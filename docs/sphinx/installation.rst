@@ -40,7 +40,7 @@ Install from Source
 
 .. code-block:: bash
 
-    git clone https://github.com/ywatanabe1989/socialia.git
+    git clone https://github.com/scitex-ai/socialia.git
     cd socialia
     pip install -e ".[all]"
 

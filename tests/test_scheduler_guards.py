@@ -9,7 +9,13 @@ from datetime import datetime, timedelta
 from click.testing import CliRunner
 
 from socialia.cli._click_cli import main_group
-from socialia.scheduler import GROW_REFUSED, release_job, run_due_jobs, schedule_grow
+from socialia.scheduler import (
+    GROW_REFUSED,
+    cancel_scheduled,
+    release_job,
+    run_due_jobs,
+    schedule_grow,
+)
 
 
 def _store(tmp_path, *jobs):
@@ -24,6 +30,15 @@ def _status(path, job_id):
 
 def _ago(**delta):
     return (datetime.now() - timedelta(**delta)).isoformat()
+
+
+def test_cancel_held_job_by_id_prefix(tmp_path):
+    # Arrange
+    path = _store(tmp_path, {"id": "held-1", "status": "held"})
+    # Act
+    cancel_scheduled("held", schedule_file=path)
+    # Assert
+    assert _status(path, "held-1") == "cancelled"
 
 
 def test_schedule_grow_is_refused_with_the_reason():

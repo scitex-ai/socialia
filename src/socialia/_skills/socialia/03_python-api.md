@@ -7,7 +7,7 @@ tags: [socialia-python-api]
 
 # Python API
 
-In source after 0.5.15, public clients and helpers load on first attribute
+Public clients and helpers load on first attribute
 access. Plain imports and CLI setup metadata do not construct the MCP registry.
 `dir(socialia)` still exposes the public names.
 
@@ -54,16 +54,6 @@ objects), or another container shape raises `ValueError` without replacing
 the file; filesystem read errors also propagate. Inspect and repair a damaged
 queue before retrying. Existing job fields and extension metadata are retained.
 
-`scheduler._load_schedule` delegates decoding to `socialia._schedule_store`. The source controls in
-`tests/test_scheduler_integrity.py` exercise byte preservation through load,
-add, list, cancel and due-job entry points using owned invalid/future-only files;
-`tests/test_scheduler.py` covers the existing scheduler behavior. These checks
-cover container integrity, with per-job schema and concurrent-writer handling
-requiring separate validation.
-
-Duplicate field names are rejected within each JSON object, even if their values
-are equal. Different objects may reuse field names normally. The strict decoder
-is `socialia/_schedule_store.py`, with owning controls in
-`tests/socialia/test__schedule_store.py`; public file-preservation controls are in
-`tests/test_scheduler_integrity.py`. This does not validate every job schema,
-lock concurrent writers, or make file writes atomic.
+Queue changes take an exclusive file lock and replace the JSON file atomically.
+A post more than 24 hours overdue is held until released or cancelled. After
+an interruption, check the platform before retrying a job marked as running.

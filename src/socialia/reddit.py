@@ -2,7 +2,7 @@
 
 __all__ = ["Reddit"]
 
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ._branding import get_env
 from ._base import _Base
@@ -11,6 +11,11 @@ from scitex_dev import try_import_optional
 
 praw = try_import_optional("praw", extra="reddit", pkg="praw")
 HAS_PRAW = praw is not None
+
+if TYPE_CHECKING:
+    from praw import Reddit as _RedditClient
+else:
+    _RedditClient = praw.Reddit if HAS_PRAW else Any
 
 
 class Reddit(_Base):
@@ -33,9 +38,9 @@ class Reddit(_Base):
         self.user_agent = user_agent or (
             get_env("REDDIT_USER_AGENT") or "Socialia v0.1"
         )
-        self._reddit: Optional["praw.Reddit"] = None
+        self._reddit: Optional[_RedditClient] = None
 
-    def _get_client(self) -> Optional["praw.Reddit"]:
+    def _get_client(self) -> Optional[_RedditClient]:
         """Get authenticated Reddit client."""
         if not HAS_PRAW:
             return None

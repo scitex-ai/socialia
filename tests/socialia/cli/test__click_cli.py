@@ -349,7 +349,7 @@ class TestCLIDeprecationAliases:
             ["org", "status", "/tmp/nonexistent.org"],
             ["youtube", "config", "--scitex"],
             ["grow", "twitter", "auto", "test", "--dry-run"],
-            ["grow", "twitter", "user", "ywatanabe"],
+            ["grow", "twitter", "user", "example_account"],
         ],
     )
     def test_deprecated_alias_argv_does_not_raise_unexpected_exception(

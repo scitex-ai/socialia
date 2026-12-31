@@ -284,14 +284,14 @@ class YouTubeBatch:
 
 
 def create_scitex_config(
-    video_dir: str = "/home/ywatanabe/proj/scitex-cloud/media/videos",
+    video_dir: str = "media/videos",
     output_path: Optional[str] = None,
 ) -> dict:
     """
     Create upload configuration for SciTeX demo videos.
 
     Args:
-        video_dir: Directory containing demo videos
+        video_dir: Directory containing demo videos (defaults to media/videos)
         output_path: Optional path to save YAML config
 
     Returns:
@@ -314,7 +314,7 @@ def create_scitex_config(
 
 🌐 Website: https://scitex.ai
 📺 All Demos: https://scitex.ai/demos/
-💻 GitHub: https://github.com/ywatanabe1989/scitex
+💻 GitHub: https://github.com/scitex-ai/scitex
 📖 Documentation: https://scitex.ai/docs/
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -380,7 +380,7 @@ CrossRef Local brings the entire CrossRef database to your local machine, enabli
 ⚡ No API rate limits
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💻 GitHub: https://github.com/ywatanabe1989/crossref-local
+💻 GitHub: https://github.com/scitex-ai/crossref-local
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 {CROSS_REFERENCES}""",
             "tags": [
@@ -412,7 +412,7 @@ FigRecipe is a declarative figure generation library that creates publication-qu
 🔧 Matplotlib-based, highly customizable
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💻 GitHub: https://github.com/ywatanabe1989/figrecipe
+💻 GitHub: https://github.com/scitex-ai/figrecipe
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 {CROSS_REFERENCES}""",
             "tags": [

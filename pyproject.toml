@@ -4,14 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "socialia"
-version = "0.5.15"
+version = "0.6.0"
 description = "Unified social media management - posting, analytics, and insights"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"
-authors = [
-    {name = "Yusuke Watanabe", email = "ywatanabe@scitex.ai"}
-]
+maintainers = [{name = "SciTeX"}]
 keywords = ["social-media", "twitter", "cli", "automation"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -79,8 +77,8 @@ socialia = "socialia"
 socialia = "socialia"
 
 [project.urls]
-Homepage = "https://github.com/ywatanabe1989/socialia"
-Repository = "https://github.com/ywatanabe1989/socialia"
+Homepage = "https://github.com/scitex-ai/socialia"
+Repository = "https://github.com/scitex-ai/socialia"
 Documentation = "https://socialia.readthedocs.io"
 
 [tool.setuptools.packages.find]

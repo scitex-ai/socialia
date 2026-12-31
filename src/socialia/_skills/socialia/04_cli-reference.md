@@ -53,14 +53,6 @@ socialia mcp show-installation --json
 socialia list-python-apis [-v]
 ```
 
-In source after 0.5.15, `mcp show-installation --json` emits only an `mcpServers`
-configuration object with placeholder credential values. The legacy
-`mcp installation --json` alias has the same output. Plain output retains the
-human-readable setup instructions. Older 0.5.15 installations print those
-instructions even with `--json`; upgrade after this fix is released.
-
-The analytics metadata filter likewise requires the source fixes after 0.5.15:
-four `social_analytics_*` tools belong to analytics, not the broader social
-namespace. Filtering changes printed metadata only. In the current source JSON,
-`total` counts the displayed tools; the selected module's `count` reports its
-displayed group. The unfiltered registry still has the same eight tools.
+`mcp show-installation --json` and its alias `mcp installation --json` emit
+an `mcpServers` object with placeholder credentials. The catalog options
+`--module analytics --json` display the four analytics tools and their count.

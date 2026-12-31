@@ -29,7 +29,7 @@ on:
 
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
           # (scitex-dev PR #184, merge b4a21988) lands on PyPI (> v0.17.13).
           # The ratchet is required for `--new-only` to grandfather the
           # ~291 pre-existing PA-306/PA-307 violations exposed by this gate.
-          pip install "scitex-dev[cli-audit] @ git+https://github.com/ywatanabe1989/scitex-dev@develop"
+          pip install "scitex-dev[cli-audit] @ git+https://github.com/scitex-ai/scitex-dev@develop"
 
       - name: Run scitex-dev ecosystem audit-all (new-only ratchet)
         # --new-only: diff-aware ratchet (lead task #40b) — only NET-NEW

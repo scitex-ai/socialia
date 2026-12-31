@@ -4,21 +4,14 @@ Complete step-by-step instructions for setting up API access.
 
 ## Twitter/X Setup
 
-### Step 1: Create Developer Account
+### Step 1: Open an Existing X App
 
-1. Go to https://developer.x.com
-2. Sign in with your X account (@SciTeX_AI)
-3. Click "Sign up for Free Account" or "Developer Portal"
+Socialia uses OAuth 1.0a. In the Developer Console, open an existing app with
+OAuth 1.0a enabled. X requires OAuth 2.0 for newly created apps.
 
-### Step 2: Create a Project and App
+[X authentication documentation](https://docs.x.com/fundamentals/authentication/overview)
 
-1. In Developer Portal, click **Projects & Apps** → **+ New Project**
-2. Name: `SciTeX Social Poster`
-3. Use case: Select "Making a bot" or "Building tools"
-4. Create an **App** within the project
-5. App name: `scitex-poster`
-
-### Step 3: Set App Permissions
+### Step 2: Set App Permissions
 
 **CRITICAL: Must be done before generating tokens**
 
@@ -30,7 +23,7 @@ Complete step-by-step instructions for setting up API access.
 6. Website URL: `https://scitex.ai`
 7. Save
 
-### Step 4: Generate API Keys
+### Step 3: Generate API Keys
 
 1. Go to App → **Keys and tokens**
 2. Under **Consumer Keys**, click **Regenerate**
@@ -44,7 +37,7 @@ Complete step-by-step instructions for setting up API access.
    - Access Token
    - Access Token Secret
 
-### Step 5: Configure Environment
+### Step 4: Configure Environment
 
 Add to `.env`:
 
@@ -55,7 +48,7 @@ export SCITEX_X_ACCESSTOKEN="your_access_token_here"
 export SCITEX_X_ACCESSTOKEN_SECRET="your_access_token_secret_here"
 ```
 
-### Step 6: Test
+### Step 5: Test
 
 ```bash
 source .env
@@ -67,8 +60,8 @@ socialia post twitter "Hello from CLI!"  # Real post
 
 | Error | Solution |
 |-------|----------|
-| 403 Forbidden oauth1-permissions | App permissions not set to "Read and write". Go to Step 3, then regenerate tokens. |
-| 401 Unauthorized | Tokens expired or invalid. Regenerate in Step 4. |
+| 403 Forbidden oauth1-permissions | App permissions not set to "Read and write". Go to Step 2, then regenerate tokens. |
+| 401 Unauthorized | Tokens expired or invalid. Regenerate in Step 3. |
 | Rate limit exceeded | Free tier: 500 posts/month. Wait or upgrade. |
 
 ---
@@ -78,7 +71,7 @@ socialia post twitter "Hello from CLI!"  # Real post
 ### Step 1: Create Developer Account
 
 1. Go to https://www.linkedin.com/developers/
-2. Sign in with LinkedIn account (social@scitex.ai)
+2. Sign in with your LinkedIn account
 3. Click **Create app**
 
 ### Step 2: Create Application

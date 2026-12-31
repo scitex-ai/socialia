@@ -1435,7 +1435,7 @@ def cmd_grow_show_user(ctx, username, as_json):
 
     \b
     Example:
-        $ socialia grow twitter show-user @ywatanabe
+        $ socialia grow twitter show-user example_account
     """
     from ._grow_commands import cmd_grow
 
@@ -1461,7 +1461,7 @@ def cmd_grow_follow_user(ctx, username, dry_run, yes, as_json):
 
     \b
     Example:
-        $ socialia grow twitter follow-user @ywatanabe --yes
+        $ socialia grow twitter follow-user example_account --yes
     """
     if not dry_run and not yes:
         click.echo(f"error: refusing to follow {username} without --yes/-y", err=True)

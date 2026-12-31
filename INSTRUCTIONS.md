@@ -23,7 +23,7 @@ GOOD: "Your AI agent on a remote server can now speak to you locally.
 
 Audio relay in SciTeX bridges the gap.
 
-github.com/ywatanabe1989/scitex
+github.com/scitex-ai/scitex
 
 #AIAgents #Python"
 ```

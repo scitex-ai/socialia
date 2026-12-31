@@ -23,7 +23,7 @@ Medium's official API is deprecated and unsupported, but still works for basic p
 
 2. **Get Your Author ID**
    ```bash
-   curl -H "Authorization: Bearer YOUR_TOKEN" \
+   curl -H "Authorization: Bearer $MEDIUM_TOKEN" \
         https://api.medium.com/v1/me
    ```
 
